@@ -1422,7 +1422,15 @@ function createMarkdownComponents(
     );
     if (card) {
       return (
-        <FileCard href={card.href} filename={card.filename} size={card.size} />
+        <FileCard
+          href={card.href}
+          filename={card.filename}
+          previewKind={card.previewKind}
+          renderMarkdownPreview={(content) => (
+            <Markdown content={content} interactive={interactive} />
+          )}
+          size={card.size}
+        />
       );
     }
 

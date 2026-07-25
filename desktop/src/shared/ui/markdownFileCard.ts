@@ -15,7 +15,10 @@ export type ResolvedFileCard = {
   href: string;
   filename: string;
   size?: number;
+  previewKind?: "markdown";
 };
+
+const MARKDOWN_PREVIEWABLE_FILENAME_RE = /\.(?:md|markdown)$/i;
 
 /**
  * A snapshot candidate resolved from an imeta entry.  The card shows both
@@ -142,5 +145,17 @@ export function resolveFileCard(
   }
   const filename =
     entry.filename || childText.trim() || href.split("/").pop() || "file";
-  return { href: rewriteRelayUrl(href), filename, size: entry.size };
+  const previewKind = isMarkdownPreviewableFilename(filename)
+    ? "markdown"
+    : undefined;
+  return {
+    href: rewriteRelayUrl(href),
+    filename,
+    ...(previewKind ? { previewKind } : {}),
+    size: entry.size,
+  };
+}
+
+export function isMarkdownPreviewableFilename(filename: string): boolean {
+  return MARKDOWN_PREVIEWABLE_FILENAME_RE.test(filename.trim());
 }

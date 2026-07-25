@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { expect, test } from "@playwright/test";
 
 import { installMockBridge } from "../helpers/bridge";
@@ -12,6 +13,7 @@ const DOC_CONTENT = `# Forge notes
 
 - Rendered **inside Buzz**.
 - Keeps download as a fallback.`;
+const ERROR_COPY = "Couldn't load preview. Download the file instead.";
 
 async function readCommandLog(page: import("@playwright/test").Page) {
   return page.evaluate(
@@ -57,15 +59,25 @@ async function invokeMockCommand(
 
 async function seedAndOpenGeneralWithMarkdownFile(
   page: import("@playwright/test").Page,
-  opts: { content?: string; filename?: string; size?: number } = {},
+  opts: {
+    body?: Buffer | string;
+    content?: string;
+    filename?: string;
+    size?: number;
+  } = {},
 ) {
   const content = opts.content ?? DOC_CONTENT;
+  const body = opts.body ?? content;
   const filename = opts.filename ?? DOC_FILENAME;
-  const size = opts.size ?? new TextEncoder().encode(content).byteLength;
+  const size =
+    opts.size ??
+    (typeof body === "string"
+      ? new TextEncoder().encode(body).byteLength
+      : body.byteLength);
 
   await page.route(DOC_URL, async (route) => {
     await route.fulfill({
-      body: content,
+      body,
       contentType: "application/octet-stream",
       status: 200,
     });
@@ -160,4 +172,61 @@ test("oversize markdown attachment skips fetch and keeps download available", as
   expect(
     log.filter((entry) => entry.command === "download_file").length,
   ).toBeGreaterThanOrEqual(1);
+});
+
+test("preview errors use friendly fallback copy", async ({ page }) => {
+  await seedAndOpenGeneralWithMarkdownFile(page, {
+    body: Buffer.from([0xff]),
+    size: 1,
+  });
+
+  const card = page.getByTestId("file-card").last();
+  await expect(card).toBeVisible({ timeout: 5_000 });
+  await card.getByTestId("file-card-preview").click();
+
+  const dialog = page.getByTestId("markdown-file-preview-dialog");
+  await expect(dialog.getByTestId("markdown-file-preview-error")).toHaveText(
+    ERROR_COPY,
+  );
+  await expect(dialog).not.toContainText("TextDecoder");
+});
+
+test("preview dialog stays inside a narrow desktop viewport", async ({
+  page,
+}) => {
+  await seedAndOpenGeneralWithMarkdownFile(page, {
+    content: `# ${"Very long heading ".repeat(8)}
+
+| ${"Very long column ".repeat(6)} | Another column |
+| --- | --- |
+| ${"Very long cell ".repeat(10)} | value |
+
+\`\`\`ts
+${"const veryLongIdentifierName = 'value'; ".repeat(8)}
+\`\`\`
+`,
+    filename: `very-long-${"markdown-".repeat(10)}notes.md`,
+  });
+  await page.setViewportSize({ height: 780, width: 420 });
+
+  const card = page.getByTestId("file-card").last();
+  await expect(card).toBeVisible({ timeout: 5_000 });
+  await card.getByTestId("file-card-preview").click();
+
+  const dialog = page.getByTestId("markdown-file-preview-dialog");
+  await expect(dialog).toBeVisible({ timeout: 5_000 });
+
+  const metrics = await dialog.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      clientWidth: el.clientWidth,
+      left: rect.left,
+      right: rect.right,
+      viewportWidth: window.innerWidth,
+    };
+  });
+
+  expect(metrics.left).toBeGreaterThanOrEqual(0);
+  expect(metrics.right).toBeLessThanOrEqual(metrics.viewportWidth);
+  expect(metrics.clientWidth).toBeLessThanOrEqual(metrics.viewportWidth);
 });

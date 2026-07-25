@@ -26,6 +26,8 @@ import {
 import { useSmoothCorners } from "@/shared/ui/smoothCorners";
 
 const MARKDOWN_PREVIEW_MAX_BYTES = 256 * 1024;
+const MARKDOWN_PREVIEW_ERROR_MESSAGE =
+  "Couldn't load preview. Download the file instead.";
 
 type PreviewState =
   | { phase: "idle" }
@@ -33,7 +35,7 @@ type PreviewState =
   | { phase: "ready"; content: string }
   | { phase: "empty" }
   | { phase: "oversize"; maxBytes: number }
-  | { phase: "error"; message: string };
+  | { phase: "error" };
 
 /** Human-readable byte size: "820 B", "12.4 KB", "3.1 MB". */
 function formatFileSize(bytes: number): string {
@@ -186,10 +188,9 @@ function MarkdownPreviewFileCard({
           : { content, phase: "ready" },
       );
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Couldn't load preview.";
-      setPreviewState({ message, phase: "error" });
-      toast.error("Couldn't load preview. Download the file instead.");
+      console.warn("Failed to load Markdown attachment preview", err);
+      setPreviewState({ phase: "error" });
+      toast.error(MARKDOWN_PREVIEW_ERROR_MESSAGE);
     } finally {
       inFlightRef.current = false;
     }
@@ -257,7 +258,7 @@ function MarkdownPreviewFileCard({
       </Attachment>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          className="max-w-3xl gap-0 overflow-hidden p-0"
+          className="w-[calc(100vw-2rem)] max-w-3xl gap-0 overflow-hidden p-0"
           data-testid="markdown-file-preview-dialog"
         >
           <DialogHeader className="border-b border-border/70 px-5 py-4 pr-12">
@@ -272,7 +273,7 @@ function MarkdownPreviewFileCard({
             </DialogDescription>
           </DialogHeader>
           <div
-            className="max-h-[min(72vh,720px)] overflow-y-auto px-5 py-4"
+            className="max-h-[min(72vh,720px)] overflow-x-auto overflow-y-auto px-5 py-4"
             data-testid="markdown-file-preview-body"
           >
             {previewState.phase === "loading" ? (
@@ -307,7 +308,7 @@ function MarkdownPreviewFileCard({
                 className="py-8 text-center text-sm text-muted-foreground"
                 data-testid="markdown-file-preview-error"
               >
-                {previewState.message}
+                {MARKDOWN_PREVIEW_ERROR_MESSAGE}
               </p>
             ) : null}
           </div>

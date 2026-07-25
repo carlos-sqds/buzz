@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { resolveFileCard, resolveSnapshotCard } from "./markdownFileCard.ts";
+import {
+  isMarkdownPreviewableFilename,
+  resolveFileCard,
+  resolveSnapshotCard,
+} from "./markdownFileCard.ts";
 
 // A generic-file URL (non-media extension) does not match the relay-media
 // proxy regex, so `rewriteRelayUrl` passes it through unchanged — assertions
@@ -74,6 +78,43 @@ test("resolveFileCard: octet-stream (no magic bytes) is treated as a file", () =
     "",
   );
   assert.equal(card?.filename, "notes.txt");
+});
+
+test("resolveFileCard: octet-stream .md files are marked previewable", () => {
+  const url = `https://relay.example/media/${"c".repeat(64)}.bin`;
+  const card = resolveFileCard(
+    { m: "application/octet-stream", filename: "release-notes.md" },
+    url,
+    "",
+  );
+  assert.equal(card?.filename, "release-notes.md");
+  assert.equal(card?.previewKind, "markdown");
+});
+
+test("resolveFileCard: octet-stream .markdown files are marked previewable", () => {
+  const url = `https://relay.example/media/${"d".repeat(64)}.bin`;
+  const card = resolveFileCard(
+    { m: "application/octet-stream", filename: "brief.MARKDOWN" },
+    url,
+    "",
+  );
+  assert.equal(card?.previewKind, "markdown");
+});
+
+test("resolveFileCard: non-markdown generic files stay download-only", () => {
+  const card = resolveFileCard(
+    { m: "application/octet-stream", filename: "archive.zip" },
+    PDF_URL,
+    "",
+  );
+  assert.equal(card?.previewKind, undefined);
+});
+
+test("isMarkdownPreviewableFilename: only .md and .markdown suffixes qualify", () => {
+  assert.equal(isMarkdownPreviewableFilename("notes.md"), true);
+  assert.equal(isMarkdownPreviewableFilename("notes.markdown"), true);
+  assert.equal(isMarkdownPreviewableFilename("notes.md.txt"), false);
+  assert.equal(isMarkdownPreviewableFilename("notes"), false);
 });
 
 // ── resolveSnapshotCard ───────────────────────────────────────────────────────
